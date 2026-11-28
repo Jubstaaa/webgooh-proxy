@@ -51,7 +51,7 @@ jobs:
                       Caddyfile docker-compose.yml smoke/baseline.txt sites/beszel-shell sites/cronicle-identity
 
             - name: Pin the droplet host key
-              uses: Jubstaaa/deploy-actions/ssh@1d9b582d7547aa6f02352b655c0721dd5a88071f # v1.3.0
+              uses: Jubstaaa/deploy-actions/ssh@fc838276e9a31bd2d7726ad0d2b1f6df8e62b1a8 # v2.4.0
               with:
                   host: ${{ secrets.PROXY_DEPLOY_HOST }}
                   user: root
