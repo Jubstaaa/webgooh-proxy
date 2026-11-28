@@ -8,7 +8,7 @@ config on the server.
 It is a real setup, not a demo: it routes 19 public hostnames on one host, most of
 them behind Cloudflare, and it is what keeps them up.
 
-## What it does
+## Features
 
 ```mermaid
 flowchart LR
@@ -47,7 +47,26 @@ flowchart LR
   from the owner, in an environment restricted to `main`. Pull requests and forks
   never receive secrets.
 
-## Repository layout
+## Usage
+
+### Add a site
+
+1. Put the TLS material for the domain under `config/certs` on the host, or use
+   `tls internal` / Let's Encrypt if the domain is not behind Cloudflare.
+2. Add the site block to `Caddyfile`. If it is behind Cloudflare, `import cfonly`.
+   Use `reverse_proxy 127.0.0.1:<port>` for apps, or `root * /srv/<name>` for static
+   sites (ship the files into `/opt/proxy/sites/<name>` through that site's own pipeline).
+3. Add the hostname and its expected status to `smoke/baseline.txt`. Get the status
+   on the host: `curl -sk -o /dev/null -w '%{http_code}' --resolve host:443:127.0.0.1 https://host/`.
+4. `scripts/check.sh` locally. Open a PR. The job summary lists added and removed
+   hostnames. Merge, and the deploy runs.
+
+The policy check fails if a hostname appears without a baseline entry, or if a
+Cloudflare-proxied site lacks the origin lock.
+
+## Development
+
+### Repository layout
 
 | Path | Purpose |
 | --- | --- |
@@ -62,6 +81,40 @@ flowchart LR
 
 Not in this repo: TLS private keys (on the host only), and the release output of
 each static site, which that site's own pipeline deploys.
+
+## Deployment
+
+Merges to `main` deploy through a forced command on the host.
+
+### Roll back
+
+Automatic: a failed reload or smoke test rolls back on the host and the run fails.
+
+Manual, to any commit already on `main`:
+
+```
+gh workflow run deploy.yml --repo Jubstaaa/webgooh-proxy --ref main -f ref=<commit-sha>
+gh run watch --repo Jubstaaa/webgooh-proxy
+```
+
+The workflow refuses commits that are not on `main`. The release directories
+kept on the host are the last 10, plus the current and previous one, so any recent
+commit redeploys with no rebuild.
+
+### Emergency (GitHub or the deploy path is down)
+
+Only if `deploy-proxy` cannot run. As root on the host:
+
+```
+cd /opt/proxy
+ls config/releases                                  # choose a known-good release
+ln -s releases/<good-sha> config/.current.next && mv -T config/.current.next config/current
+docker exec proxy-caddy caddy reload --config /etc/caddy/current/Caddyfile --adapter caddyfile
+echo "$(date -u +%FT%TZ) MANUAL current -> <good-sha>" >> deploy.log
+```
+
+Then fix `main` through a PR and redeploy it. Never edit a file under
+`config/releases/` in place: the next deploy refuses it as drift.
 
 ## Host layout
 
@@ -112,51 +165,6 @@ re-renders the file and runs `deploy-proxy apply-env`, which:
 
 It takes the deploy lock, so it never runs alongside a deploy. The deploy key
 cannot trigger it: the forced command gets no arguments.
-
-## Add a site
-
-1. Put the TLS material for the domain under `config/certs` on the host, or use
-   `tls internal` / Let's Encrypt if the domain is not behind Cloudflare.
-2. Add the site block to `Caddyfile`. If it is behind Cloudflare, `import cfonly`.
-   Use `reverse_proxy 127.0.0.1:<port>` for apps, or `root * /srv/<name>` for static
-   sites (ship the files into `/opt/proxy/sites/<name>` through that site's own pipeline).
-3. Add the hostname and its expected status to `smoke/baseline.txt`. Get the status
-   on the host: `curl -sk -o /dev/null -w '%{http_code}' --resolve host:443:127.0.0.1 https://host/`.
-4. `scripts/check.sh` locally. Open a PR. The job summary lists added and removed
-   hostnames. Merge, and the deploy runs.
-
-The policy check fails if a hostname appears without a baseline entry, or if a
-Cloudflare-proxied site lacks the origin lock.
-
-## Roll back
-
-Automatic: a failed reload or smoke test rolls back on the host and the run fails.
-
-Manual, to any commit already on `main`:
-
-```
-gh workflow run deploy.yml --repo Jubstaaa/webgooh-proxy --ref main -f ref=<commit-sha>
-gh run watch --repo Jubstaaa/webgooh-proxy
-```
-
-The workflow refuses commits that are not on `main`. The release directories
-kept on the host are the last 10, plus the current and previous one, so any recent
-commit redeploys with no rebuild.
-
-## Emergency (GitHub or the deploy path is down)
-
-Only if `deploy-proxy` cannot run. As root on the host:
-
-```
-cd /opt/proxy
-ls config/releases                                  # choose a known-good release
-ln -s releases/<good-sha> config/.current.next && mv -T config/.current.next config/current
-docker exec proxy-caddy caddy reload --config /etc/caddy/current/Caddyfile --adapter caddyfile
-echo "$(date -u +%FT%TZ) MANUAL current -> <good-sha>" >> deploy.log
-```
-
-Then fix `main` through a PR and redeploy it. Never edit a file under
-`config/releases/` in place: the next deploy refuses it as drift.
 
 ## Secrets and settings
 
