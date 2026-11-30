@@ -536,10 +536,17 @@ cron.webgooh.tech {
 
 # ── errors (error tracking) — events from the apps on this host ──
 # Generic hostname, like metrics and cron: the tool behind it can change.
-# Cloudflare Access protects the UI exactly as on cron; the ingestion paths that
-# SDKs and browsers call with a DSN (/api/<id>/envelope/, /store/, /security/)
-# are a separate Access application with a bypass policy, so they reach this
-# block without a login. cfonly keeps every other source out either way.
+# Cloudflare Access protects the UI as on cron, and a second Access application
+# bypasses the ingestion paths that SDKs and browsers call with a DSN. The origin
+# does not rely on Access alone:
+#   - the ingestion paths are matched exactly, POST and OPTIONS only, with a small
+#     body cap, and nothing else is reachable without Access;
+#   - every other path needs the Cf-Access-Jwt-Assertion header Access adds. This
+#     is a presence check, not a signature check: the pinned Caddy image has no JWT
+#     module. Together with cfonly it stops a request that skipped Access, but not
+#     a forged header sent through another Cloudflare tenant (see the README).
+# Without the header the host answers 403 whatever the backend does, so its baseline
+# entry is 403.
 errors.webgooh.tech {
 	# Same as metrics and cron: Access answers Let's Encrypt's validation request
 	# with a login redirect, so Caddy's own CA holds the line until the origin
@@ -557,11 +564,28 @@ errors.webgooh.tech {
 		Referrer-Policy "strict-origin-when-cross-origin"
 	}
 
-	# The ingestion paths are public (anyone holding a DSN may post to them), so
-	# the body size is capped here rather than trusted to the app.
-	request_body {
-		max_size 10MB
+	@ingest {
+		method POST OPTIONS
+		path_regexp ^/api/[0-9]+/(envelope|store|security)/$
 	}
 
-	reverse_proxy 127.0.0.1:3020
+	@access header Cf-Access-Jwt-Assertion *
+
+	handle @ingest {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy 127.0.0.1:3020 {
+			header_up -Cf-Access-Authenticated-User-Email
+			header_up -Cf-Access-Jwt-Assertion
+		}
+	}
+
+	handle @access {
+		reverse_proxy 127.0.0.1:3020
+	}
+
+	handle {
+		respond "Forbidden" 403
+	}
 }
