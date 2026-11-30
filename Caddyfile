@@ -533,3 +533,35 @@ cron.webgooh.tech {
 		header_up Cookie "cf_email={http.request.header.Cf-Access-Authenticated-User-Email}"
 	}
 }
+
+# ── errors (error tracking) — events from the apps on this host ──
+# Generic hostname, like metrics and cron: the tool behind it can change.
+# Cloudflare Access protects the UI exactly as on cron; the ingestion paths that
+# SDKs and browsers call with a DSN (/api/<id>/envelope/, /store/, /security/)
+# are a separate Access application with a bypass policy, so they reach this
+# block without a login. cfonly keeps every other source out either way.
+errors.webgooh.tech {
+	# Same as metrics and cron: Access answers Let's Encrypt's validation request
+	# with a login redirect, so Caddy's own CA holds the line until the origin
+	# certificate for this domain is on disk.
+	tls internal
+	import access_log
+	import cfonly
+	encode gzip zstd
+	import secure_headers
+
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	# The ingestion paths are public (anyone holding a DSN may post to them), so
+	# the body size is capped here rather than trusted to the app.
+	request_body {
+		max_size 10MB
+	}
+
+	reverse_proxy 127.0.0.1:3020
+}
