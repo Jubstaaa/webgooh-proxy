@@ -1,0 +1,4 @@
+.env
+.env.local
+proxy.env
+.DS_Store
