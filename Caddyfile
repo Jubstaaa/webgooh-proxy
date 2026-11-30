@@ -533,3 +533,75 @@ cron.webgooh.tech {
 		header_up Cookie "cf_email={http.request.header.Cf-Access-Authenticated-User-Email}"
 	}
 }
+
+# ── errors (error tracking) — events from the apps on this host ──
+# Generic hostname, like metrics and cron: the tool behind it can change.
+# Cloudflare Access protects the UI as on cron, and a second Access application
+# bypasses the ingestion paths that SDKs and browsers call with a DSN. The origin
+# does not rely on Access alone:
+#   - the ingestion paths are matched exactly, POST and OPTIONS only, with a small
+#     body cap, and nothing else is reachable without Access;
+#   - every other path needs the Cf-Access-Jwt-Assertion header Access adds. This
+#     is a presence check, not a signature check: the pinned Caddy image has no JWT
+#     module. Together with cfonly it stops a request that skipped Access, but not
+#     a forged header sent through another Cloudflare tenant (see the README).
+#   - the one exception is GET and HEAD on /, which without the Access header is
+#     answered from the backend's /_health/ ("ok", 502 when the backend is down).
+#     That is what the post-deploy smoke requests, so the baseline is 200 like the
+#     other hosts and means "GlitchTip's web process answers"; it checks the
+#     process, not the database. Nothing else is exposed without Access.
+errors.webgooh.tech {
+	# Same as metrics and cron: Access answers Let's Encrypt's validation request
+	# with a login redirect, so Caddy's own CA holds the line until the origin
+	# certificate for this domain is on disk.
+	tls internal
+	import access_log
+	import cfonly
+	encode gzip zstd
+	import secure_headers
+
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	@ingest {
+		method POST OPTIONS
+		path_regexp ^/api/[0-9]+/(envelope|store|security)/$
+	}
+
+	@access header Cf-Access-Jwt-Assertion *
+
+	@health {
+		method GET HEAD
+		path /
+	}
+
+	handle @ingest {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy 127.0.0.1:3020 {
+			header_up -Cf-Access-Authenticated-User-Email
+			header_up -Cf-Access-Jwt-Assertion
+		}
+	}
+
+	handle @access {
+		reverse_proxy 127.0.0.1:3020
+	}
+
+	handle @health {
+		rewrite * /_health/
+		reverse_proxy 127.0.0.1:3020 {
+			header_up -Cf-Access-Authenticated-User-Email
+			header_up -Cf-Access-Jwt-Assertion
+		}
+	}
+
+	handle {
+		respond "Forbidden" 403
+	}
+}
