@@ -545,8 +545,11 @@ cron.webgooh.tech {
 #     is a presence check, not a signature check: the pinned Caddy image has no JWT
 #     module. Together with cfonly it stops a request that skipped Access, but not
 #     a forged header sent through another Cloudflare tenant (see the README).
-# Without the header the host answers 403 whatever the backend does, so its baseline
-# entry is 403.
+#   - the one exception is GET and HEAD on /, which without the Access header is
+#     answered from the backend's /_health/ ("ok", 502 when the backend is down).
+#     That is what the post-deploy smoke requests, so the baseline is 200 like the
+#     other hosts and means "GlitchTip's web process answers"; it checks the
+#     process, not the database. Nothing else is exposed without Access.
 errors.webgooh.tech {
 	# Same as metrics and cron: Access answers Let's Encrypt's validation request
 	# with a login redirect, so Caddy's own CA holds the line until the origin
@@ -571,6 +574,11 @@ errors.webgooh.tech {
 
 	@access header Cf-Access-Jwt-Assertion *
 
+	@health {
+		method GET HEAD
+		path /
+	}
+
 	handle @ingest {
 		request_body {
 			max_size 1MB
@@ -583,6 +591,14 @@ errors.webgooh.tech {
 
 	handle @access {
 		reverse_proxy 127.0.0.1:3020
+	}
+
+	handle @health {
+		rewrite * /_health/
+		reverse_proxy 127.0.0.1:3020 {
+			header_up -Cf-Access-Authenticated-User-Email
+			header_up -Cf-Access-Jwt-Assertion
+		}
 	}
 
 	handle {

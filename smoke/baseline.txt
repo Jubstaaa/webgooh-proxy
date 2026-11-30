@@ -17,4 +17,4 @@ metrics.webgooh.tech 200
 brief.ilkerbalcilar.com 200
 standup.ilkerbalcilar.com 200
 cron.webgooh.tech 200
-errors.webgooh.tech 403
+errors.webgooh.tech 200
