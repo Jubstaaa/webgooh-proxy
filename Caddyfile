@@ -42,6 +42,16 @@
 	}
 }
 
+# Paths only vulnerability scanners ask for: PHP, WordPress, dotfiles and backup or
+# dump files. None of the apps here serves them, and answering them here keeps the
+# Next.js apps from rendering a page for each one (acw cached every such path,
+# about 300 MB of route cache). Imported by the reverse-proxied app sites; the
+# static sites already answer a missing file with a 404 from file_server.
+(scanner_paths) {
+	@scanner path *.php *.bak *.old *.sql *.env /.env* /.git/* /.aws/* /.ssh/* /wp-admin/* /wp-includes/* /wp-content/*
+	respond @scanner 404
+}
+
 # Hide stack fingerprints on every app response.
 (secure_headers) {
 	header {
@@ -71,6 +81,7 @@
 # X-Forwarded-For / X-Real-IP so the app's per-IP rate limiting is unspoofable.
 www.acwistanbul.com {
 	import access_log
+	import scanner_paths
 	import secure_headers
 	# Backstop for the app's own per-route caps; the largest legit body is a CV upload.
 	request_body {
@@ -92,6 +103,7 @@ acwistanbul.com {
 # ── webgooh (webgooh.tech) — behind Cloudflare, origin cert ──
 webgooh.tech, www.webgooh.tech {
 	import access_log
+	import scanner_paths
 	import cfonly
 	encode gzip zstd
 	import secure_headers
@@ -148,6 +160,7 @@ webgooh.tech, www.webgooh.tech {
 # CF-Connecting-IP / X-Forwarded-For. Nothing in this app rate-limits by IP.
 ilkerbalcilar.com {
 	import access_log
+	import scanner_paths
 	import cfonly
 	tls /etc/caddy/certs/ilkerbalcilar.com.pem /etc/caddy/certs/ilkerbalcilar.com.key
 	encode gzip zstd
@@ -197,6 +210,7 @@ hitslop.ilkerbalcilar.com {
 # ring, so cfonly is the only access control this host needs.
 hono-telescope.ilkerbalcilar.com {
 	import access_log
+	import scanner_paths
 	import cfonly
 	tls /etc/caddy/certs/ilkerbalcilar.com.pem /etc/caddy/certs/ilkerbalcilar.com.key
 	encode gzip zstd
@@ -210,6 +224,7 @@ hono-telescope.ilkerbalcilar.com {
 # the real address CF already sends. Nothing here rate-limits by IP.
 statbox.live {
 	import access_log
+	import scanner_paths
 	import cfonly
 	tls /etc/caddy/certs/statbox.live.pem /etc/caddy/certs/statbox.live.key
 	encode gzip zstd
@@ -491,6 +506,7 @@ brief.ilkerbalcilar.com {
 # *.ilkerbalcilar.com origin certificate.
 standup.ilkerbalcilar.com {
 	import access_log
+	import scanner_paths
 	import cfonly
 	tls /etc/caddy/certs/ilkerbalcilar.com.pem /etc/caddy/certs/ilkerbalcilar.com.key
 	encode gzip zstd
