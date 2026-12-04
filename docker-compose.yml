@@ -3,6 +3,7 @@ services:
         image: caddy:2@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
         container_name: proxy-caddy
         restart: unless-stopped
+        mem_limit: 256m
         network_mode: host
         env_file: ./proxy.env
         command: caddy run --config /etc/caddy/current/Caddyfile --adapter caddyfile
