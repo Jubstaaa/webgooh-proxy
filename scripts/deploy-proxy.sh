@@ -111,11 +111,18 @@ reload() {
 }
 
 smoke() {
-    local host want code bad=0 _
-    while read -r host want; do
+    local host want origin code bad=0 _
+    # A third column is the loopback origin of a site that has no public listener
+    # (the admin hostnames behind the tunnel): it is asked with the Host header.
+    while read -r host want origin; do
         [[ -z $host || $host == \#* ]] && continue
         for _ in 1 2 3; do
-            code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$host:443:127.0.0.1" "https://$host/" || true)
+            if [[ -n $origin ]]; then
+                [[ $origin =~ ^http://127\.0\.0\.1:[0-9]+$ ]] || { code="bad origin $origin"; break; }
+                code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: $host" "$origin/" || true)
+            else
+                code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$host:443:127.0.0.1" "https://$host/" || true)
+            fi
             [[ $code == "$want" ]] && break
             sleep "$SMOKE_DELAY"
         done

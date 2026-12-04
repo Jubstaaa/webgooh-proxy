@@ -59,9 +59,12 @@ FAKE
 cat >"$bin/curl" <<'FAKE'
 #!/usr/bin/env bash
 # Fake curl: every host answers 200 unless FAKE_BAD_HOST names it.
-url=""
-for a in "$@"; do [[ $a == https://* ]] && url=$a; done
-host=${url#https://}; host=${host%%/*}
+url="" host=""
+for a in "$@"; do
+    [[ $a == https://* ]] && url=$a
+    [[ $a == "Host: "* ]] && host=${a#Host: }
+done
+if [[ -z $host ]]; then host=${url#https://}; host=${host%%/*}; fi
 if [[ ${FAKE_BAD_HOST:-} == "$host" ]]; then printf 503
 elif [[ $host == b.test ]] && grep -qs BREAKS_B "$FAKE_PROXY/proxy.env"; then printf 503
 else printf 200; fi
@@ -82,7 +85,7 @@ make_release() {
     mkdir -p "$dir/smoke" "$dir/sites/beszel-shell" "$dir/sites/cronicle-identity"
     printf '# %s\na.test {\n\trespond "ok"\n}\n' "$2" >"$dir/Caddyfile"
     printf 'services:\n    caddy:\n        image: test # %s\n' "$3" >"$dir/docker-compose.yml"
-    printf 'a.test 200\nb.test 200\n' >"$dir/smoke/baseline.txt"
+    printf 'a.test 200\nb.test 200\nc.test 200 http://127.0.0.1:8080\n' >"$dir/smoke/baseline.txt"
     printf '<html>%s</html>\n' "$4" >"$dir/sites/beszel-shell/shell.html"
     printf '<html>identity</html>\n' >"$dir/sites/cronicle-identity/identity.html"
     echo "$dir"
@@ -159,6 +162,8 @@ check "rolls back on smoke failure" bash -c "! FAKE_BAD_HOST=b.test SSH_ORIGINAL
 check "current back on the previous release" is_current "$(sha_of 1)"
 check "helper restored after rollback" cmp -s "$r1/sites/beszel-shell/shell.html" "$proxy/sites/beszel-shell/shell.html"
 check "rollback logged" grep -q "ROLLBACK $(sha_of 4)" "$proxy/deploy.log"
+check "a loopback-only site is smoked on its origin with its Host header" bash -c "! FAKE_BAD_HOST=c.test SSH_ORIGINAL_COMMAND='deploy-proxy $(sha_of 4)' '$deploy' <'$(tarball r4)' >/dev/null 2>&1"
+check "its failure is logged by hostname" grep -q "smoke MISMATCH c.test" "$proxy/deploy.log"
 
 # 5. drift: a release edited in place blocks the next deploy
 printf '# hand edit\n' >>"$proxy/config/releases/$(sha_of 1)/Caddyfile"

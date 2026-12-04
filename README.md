@@ -14,6 +14,7 @@ them behind Cloudflare, and it is what keeps them up.
 flowchart LR
     V[Visitor] --> CF[Cloudflare<br/>cache, WAF, Access]
     CF -->|origin cert, cfonly| C
+    CF -->|Cloudflare Tunnel, admin hostnames| T[cloudflared] -->|127.0.0.1:8080| C
     V2[Let's Encrypt site] -->|public TLS| C
     subgraph Droplet
         C[proxy-caddy<br/>this repo] -->|loopback| A1[app containers]
@@ -28,6 +29,13 @@ flowchart LR
   Cloudflare's published ranges. Anything else is aborted, so Access and the WAF
   cannot be bypassed by hitting the server directly. Every origin-certificate site
   imports the same `cfonly` snippet; the policy check fails if one does not.
+- **Admin hostnames off the public listener.** `cron`, `metrics` and `errors.webgooh.tech`
+  trust the identity headers Cloudflare Access sets, so they listen on
+  `127.0.0.1:8080` only and are reached through the Cloudflare Tunnel `webgooh-admin`
+  (stack `cloudflared` in webgooh-stacks). No request to the server's address, from
+  any Cloudflare account or none, can reach them or forge those headers. The policy
+  check exempts loopback-only servers from `cfonly`, and the deploy smoke asks them on
+  that origin (third column of `smoke/baseline.txt`).
 - **Per-site headers.** Shared snippets set HSTS, `nosniff`, framing and referrer
   policy on static sites, strip server fingerprints, and cache hashed assets for a
   year while forcing HTML to revalidate.
