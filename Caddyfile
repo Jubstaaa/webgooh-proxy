@@ -2,9 +2,13 @@
 # visitor address arrives in CF-Connecting-IP / X-Forwarded-For rather than
 # on the socket. trusted_proxies makes Caddy resolve it into {client_ip} and
 # log it, instead of recording a Cloudflare edge address for every request.
+# Cloudflare appends to whatever X-Forwarded-For the visitor sent, so the
+# header is read right to left (trusted_proxies_strict): the left end is
+# visitor-controlled, the first untrusted address from the right is not.
 # Refresh these ranges from https://www.cloudflare.com/ips if CF changes them.
 {
 	servers {
+		trusted_proxies_strict
 		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32 127.0.0.1/32 ::1/128
 	}
 }
@@ -219,9 +223,8 @@ hono-telescope.ilkerbalcilar.com {
 }
 
 # ── statbox (statbox.live) — behind Cloudflare, origin cert ──
-# No X-Forwarded-For override: this host is proxied by Cloudflare, so {remote_host}
-# is a Cloudflare edge IP rather than the visitor, and forcing it would overwrite
-# the real address CF already sends. Nothing here rate-limits by IP.
+# The app rate-limits /api/summoner/* per visitor by X-Real-IP, so it is set from
+# {client_ip}; a visitor-sent X-Real-IP never reaches the app.
 statbox.live {
 	import access_log
 	import scanner_paths
@@ -229,7 +232,9 @@ statbox.live {
 	tls /etc/caddy/certs/statbox.live.pem /etc/caddy/certs/statbox.live.key
 	encode gzip zstd
 	import secure_headers
-	reverse_proxy 127.0.0.1:3003
+	reverse_proxy 127.0.0.1:3003 {
+		header_up X-Real-IP {client_ip}
+	}
 }
 
 www.statbox.live {
