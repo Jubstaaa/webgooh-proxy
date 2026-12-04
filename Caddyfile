@@ -5,7 +5,7 @@
 # Refresh these ranges from https://www.cloudflare.com/ips if CF changes them.
 {
 	servers {
-		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32 127.0.0.1/32 ::1/128
 	}
 }
 
@@ -370,18 +370,20 @@ http://localhost {
 	}
 }
 
+# ── admin hostnames: metrics, cron, errors ──
+# These three trust the headers Cloudflare Access sets, so they must be reachable
+# only through Access. They listen on 127.0.0.1:8080 and nowhere else; the only
+# way in is the Cloudflare Tunnel webgooh-admin (stack cloudflared in
+# webgooh-stacks), whose DNS records point the hostnames at the tunnel. A request
+# to the droplet's IP, from any Cloudflare account or none, never reaches them.
+# TLS ends at Cloudflare and the tunnel is encrypted, so loopback is plain HTTP.
+
 # ── metrics (Beszel) — system and container metrics, monitoring only ──
 # Deliberately not named after the tool: swap Beszel out and the hostname stays
 # true. flush_interval -1 because the hub pushes live updates over SSE.
-metrics.webgooh.tech {
-	# Cloudflare Access sits in front of this hostname and answers Let's Encrypt's
-	# validation request with a login redirect, so a public certificate cannot be
-	# issued here — which is why the old domain used a Cloudflare origin certificate
-	# for the panels. Caddy's own CA holds the line until one exists for this domain;
-	# swap this for `tls /etc/caddy/certs/webgooh.tech.pem …key` once it does.
-	tls internal
+http://metrics.webgooh.tech:8080 {
+	bind 127.0.0.1
 	import access_log
-	import cfonly
 	encode gzip zstd
 	import secure_headers
 
@@ -498,17 +500,11 @@ standup.ilkerbalcilar.com {
 
 # ── cron (Cronicle) — scheduled job dashboard ──
 # Same conventions as metrics: generic hostname (swap the tool, keep the name),
-# origin cert already covers *.webgooh.tech, noindex, CF-only ingress.
+# noindex, reachable only through the tunnel (see above).
 # flush_interval -1 because the UI streams live job updates over websockets.
-cron.webgooh.tech {
-	# Cloudflare Access sits in front of this hostname and answers Let's Encrypt's
-	# validation request with a login redirect, so a public certificate cannot be
-	# issued here — which is why the old domain used a Cloudflare origin certificate
-	# for the panels. Caddy's own CA holds the line until one exists for this domain;
-	# swap this for `tls /etc/caddy/certs/webgooh.tech.pem …key` once it does.
-	tls internal
+http://cron.webgooh.tech:8080 {
+	bind 127.0.0.1
 	import access_log
-	import cfonly
 	encode gzip zstd
 	import secure_headers
 
@@ -543,20 +539,16 @@ cron.webgooh.tech {
 #     body cap, and nothing else is reachable without Access;
 #   - every other path needs the Cf-Access-Jwt-Assertion header Access adds. This
 #     is a presence check, not a signature check: the pinned Caddy image has no JWT
-#     module. Together with cfonly it stops a request that skipped Access, but not
-#     a forged header sent through another Cloudflare tenant (see the README).
+#     module. It is enough because the site is reachable only through the tunnel,
+#     so a request without Access cannot arrive at all.
 #   - the one exception is GET and HEAD on /, which without the Access header is
 #     answered from the backend's /_health/ ("ok", 502 when the backend is down).
 #     That is what the post-deploy smoke requests, so the baseline is 200 like the
 #     other hosts and means "GlitchTip's web process answers"; it checks the
 #     process, not the database. Nothing else is exposed without Access.
-errors.webgooh.tech {
-	# Same as metrics and cron: Access answers Let's Encrypt's validation request
-	# with a login redirect, so Caddy's own CA holds the line until the origin
-	# certificate for this domain is on disk.
-	tls internal
+http://errors.webgooh.tech:8080 {
+	bind 127.0.0.1
 	import access_log
-	import cfonly
 	encode gzip zstd
 	import secure_headers
 

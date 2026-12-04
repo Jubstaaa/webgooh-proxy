@@ -26,8 +26,12 @@ if ! diff <(hostnames "$json") <(awk 'NF { print $1 }' "$baseline" | sort) >/dev
     violations=1
 fi
 
+# A server that listens on loopback only (the admin hostnames, reached through the
+# Cloudflare Tunnel) cannot be reached from outside at all, so it needs no cfonly.
 no_cfonly=$(jq -r --argjson exempt "$EXEMPT" '
-    .apps.http.servers[].routes[]?
+    .apps.http.servers[]
+    | select(all(.listen[]; test("^(tcp/)?127\\.0\\.0\\.1:")) | not)
+    | .routes[]?
     | select(.match? != null)
     | [.match[].host[]?] as $hosts
     | select(any($hosts[]; . as $h | ($exempt | index($h)) == null))
