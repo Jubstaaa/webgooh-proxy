@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Edge policy for caddy adapt JSON.
-#   policy.sh <adapt.json> <baseline.txt>  enforce the policy; exit 1 on violations
-#   policy.sh --hosts <adapt.json>         print the public hostnames, sorted
 set -Eeuo pipefail
 
 readonly EXEMPT='["acwistanbul.com","www.acwistanbul.com","localhost"]'
@@ -26,8 +23,6 @@ if ! diff <(hostnames "$json") <(awk 'NF { print $1 }' "$baseline" | sort) >/dev
     violations=1
 fi
 
-# A server that listens on loopback only (the admin hostnames, reached through the
-# Cloudflare Tunnel) cannot be reached from outside at all, so it needs no cfonly.
 no_cfonly=$(jq -r --argjson exempt "$EXEMPT" '
     .apps.http.servers[]
     | select(all(.listen[]; test("^(tcp/)?127\\.0\\.0\\.1:")) | not)
@@ -53,10 +48,6 @@ if [[ -n $bad_upstreams ]]; then
     violations=1
 fi
 
-# Named accounts are decided by the email Cloudflare Access sets. Only an exact match
-# on non-empty values is allowed: a regex assembled from host-only values is one
-# unescaped character away from matching more than intended, and an empty value
-# would turn the matcher into "header present".
 loose_identity=$(jq -r '
     [.. | objects
         | (select(has("header_regexp")) | .header_regexp | objects | keys[]

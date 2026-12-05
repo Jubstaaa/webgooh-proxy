@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Gate for the Caddy config: format, validate in the pinned image with throwaway
-# certificates and empty /srv roots, then the edge policy on the adapted JSON.
-# CI runs it on every pull request; the deploy workflow runs it again before shipping.
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 

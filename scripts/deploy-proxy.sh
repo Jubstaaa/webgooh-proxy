@@ -1,22 +1,4 @@
 #!/usr/bin/env bash
-# Forced command behind the webgooh-proxy deploy key. Lives on the host as
-# /usr/local/bin/deploy-proxy and is bound to that key in authorized_keys:
-#   restrict,command="/usr/local/bin/deploy-proxy" ssh-ed25519 <key> ...
-# The caller sends "deploy-proxy <40-hex commit>" and streams a tarball of the
-# release files on stdin.
-#
-# Order: validate the tarball, refuse on drift from the current release, install
-# releases/<sha>, validate it inside the running container, switch config/current,
-# then either recreate the container (compose changed) or reload, sync the static
-# helpers, and smoke every hostname against smoke/baseline.txt. A failure after the
-# switch restores the previous release (config, compose, helpers) and exits 1.
-#
-# `deploy-proxy apply-env` is the second entry point, for root on the host only:
-# the infisical-agent hook runs it after rendering proxy.env. Caddy reads env only
-# at container creation, so a changed proxy.env is validated against the current
-# release in a throwaway container, then applied by a recreate and smoked; any
-# failure puts the last applied proxy.env back. The deploy key cannot reach it:
-# sshd runs the forced command with no arguments and sets SSH_ORIGINAL_COMMAND.
 set -Eeuo pipefail
 umask 077
 
@@ -112,8 +94,6 @@ reload() {
 
 smoke() {
     local host want origin code bad=0 _
-    # A third column is the loopback origin of a site that has no public listener
-    # (the admin hostnames behind the tunnel): it is asked with the Host header.
     while read -r host want origin; do
         [[ -z $host || $host == \#* ]] && continue
         for _ in 1 2 3; do
@@ -264,11 +244,9 @@ compose_cmd() {
 
 env_sum() { sha256sum "$1" | cut -d' ' -f1; }
 
-# The applied copy is what the running container was created with; it is the
-# rollback target, because the agent has already overwritten proxy.env.
 restore_env() { install -m 0600 "$ENV_STATE/proxy.env.applied" "$ENV_FILE"; }
 
-reject_env() { # <sum> <reason>
+reject_env() {
     restore_env
     printf '%s\n' "$1" >"$ENV_STATE/proxy.rejected"
     die "apply-env: $2; previous proxy.env restored, fix the values in Infisical"
@@ -290,7 +268,6 @@ apply_env() {
         restore_env
         die "apply-env: $sum was already rejected; previous proxy.env restored"
     fi
-    # An empty render is a failed fetch, not an intended change.
     keys=$(grep -cE '^[A-Za-z_][A-Za-z0-9_]*=' "$ENV_FILE" || true)
     (( keys >= 1 )) || reject_env "$sum" "render has no keys"
 
