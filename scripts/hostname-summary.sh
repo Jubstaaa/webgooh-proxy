@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Markdown for the pull request's job summary: hostnames this change adds or removes.
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 
