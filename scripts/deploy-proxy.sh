@@ -247,9 +247,10 @@ env_sum() { sha256sum "$1" | cut -d' ' -f1; }
 restore_env() { install -m 0600 "$ENV_STATE/proxy.env.applied" "$ENV_FILE"; }
 
 reject_env() {
+    local sum=$1 reason=$2
     restore_env
-    printf '%s\n' "$1" >"$ENV_STATE/proxy.rejected"
-    die "apply-env: $2; previous proxy.env restored, fix the values in Infisical"
+    printf '%s\n' "$sum" >"$ENV_STATE/proxy.rejected"
+    die "apply-env: $reason; previous proxy.env restored, fix the values in Infisical"
 }
 
 apply_env() {

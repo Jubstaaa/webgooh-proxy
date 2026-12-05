@@ -101,7 +101,8 @@ jq -n --arg sha "$(sha256sum "$proxy/config/current/Caddyfile" | cut -d' ' -f1)"
 current() { basename "$(readlink "$proxy/config/current")"; }
 
 run_deploy() {
-    "$deploy" <"$2" 2>"$work/last.err" >/dev/null && return 0
+    local tarball=$1
+    "$deploy" <"$tarball" 2>"$work/last.err" >/dev/null && return 0
     return 1
 }
 
@@ -118,7 +119,8 @@ check() {
 }
 
 deploy_as() {
-    SSH_ORIGINAL_COMMAND="deploy-proxy $1" run_deploy "$1" "$2"
+    local sha=$1 tarball=$2
+    SSH_ORIGINAL_COMMAND="deploy-proxy $sha" run_deploy "$tarball"
 }
 
 is_current() { [[ $(current) == "$1" ]]; }
