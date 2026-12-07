@@ -185,7 +185,7 @@ statbox.live {
 	tls /etc/caddy/certs/statbox.live.pem /etc/caddy/certs/statbox.live.key
 	encode gzip zstd
 	import secure_headers
-	reverse_proxy 127.0.0.1:3003 {
+	reverse_proxy 127.0.0.1:3100 {
 		header_up X-Real-IP {client_ip}
 	}
 }
