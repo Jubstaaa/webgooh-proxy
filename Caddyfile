@@ -366,7 +366,7 @@ standup.ilkerbalcilar.com {
 	tls /etc/caddy/certs/ilkerbalcilar.com.pem /etc/caddy/certs/ilkerbalcilar.com.key
 	encode gzip zstd
 	import secure_headers
-	reverse_proxy 127.0.0.1:3007
+	reverse_proxy 127.0.0.1:3100
 }
 
 http://cron.webgooh.tech:8080 {
