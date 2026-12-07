@@ -10,21 +10,6 @@ them behind Cloudflare, and it is what keeps them up.
 
 ## Features
 
-```mermaid
-flowchart LR
-    V[Visitor] --> CF[Cloudflare<br/>cache, WAF, Access]
-    CF -->|origin cert, cfonly| C
-    CF -->|Cloudflare Tunnel, admin hostnames| T[cloudflared] -->|127.0.0.1:8080| C
-    V2[Let's Encrypt site] -->|public TLS| C
-    subgraph Droplet
-        C[proxy-caddy<br/>this repo] -->|loopback| A1[app containers]
-        C -->|/srv| S[static sites]
-    end
-    G[git push / PR] --> CI[CI gate<br/>caddy validate, policy, gitleaks]
-    CI --> D[deploy on main<br/>forced command]
-    D -->|validated release + smoke| C
-```
-
 - **Origin lock.** Sites behind Cloudflare only answer requests that come from
   Cloudflare's published ranges. Anything else is aborted, so Access and the WAF
   cannot be bypassed by hitting the server directly. Every origin-certificate site
@@ -55,6 +40,25 @@ flowchart LR
   from the owner, in an environment restricted to `main`. Pull requests and forks
   never receive secrets.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    V[Visitor] --> CF[Cloudflare<br/>cache, WAF, Access]
+    CF -->|origin cert, cfonly| C
+    CF -->|Cloudflare Tunnel, admin hostnames| T[cloudflared] -->|127.0.0.1:8080| C
+    V2[Let's Encrypt site] -->|public TLS| C
+    subgraph Droplet
+        C[proxy-caddy<br/>this repo] -->|loopback| A1[app containers]
+        C -->|/srv| S[static sites]
+    end
+    G[git push / PR] --> CI[CI gate<br/>caddy validate, policy, gitleaks]
+    CI --> D[deploy on main<br/>forced command]
+    D -->|validated release + smoke| C
+```
+
+One `proxy-caddy` container on the host network serves every hostname from `Caddyfile`: Cloudflare-proxied sites behind the origin lock, admin hostnames only on loopback through the Cloudflare Tunnel, apps over loopback and static sites from `/srv`. A pull request passes `scripts/check.sh` (format, `caddy validate` in the host's image, the edge policy on the adapted JSON), and a merge deploys through the host's `deploy-proxy` forced command, which smoke-tests every hostname against `smoke/baseline.txt` and rolls back on any difference. TLS keys and each static site's files never live here.
+
 ## Usage
 
 ### Add a site
@@ -74,21 +78,11 @@ Cloudflare-proxied site lacks the origin lock.
 
 ## Development
 
-### Repository layout
+```sh
+scripts/check.sh
+```
 
-| Path | Purpose |
-| --- | --- |
-| `Caddyfile` | Edge config for every hostname. |
-| `docker-compose.yml` | The proxy container: pinned `caddy:2` digest, host network, read-only mounts. |
-| `sites/` | Static helper pages Caddy templates from `/srv`. |
-| `smoke/baseline.txt` | Expected HTTPS status per hostname, checked on the host after every deploy. |
-| `scripts/check.sh` | The gate (format, validate, policy). Same script in CI and before each deploy. |
-| `scripts/policy.sh` | Edge policy on `caddy adapt` JSON. |
-| `scripts/deploy-proxy.sh` | Host-side forced command: install, switch, reload, smoke, roll back. `apply-env` applies a changed `proxy.env` the same way. |
-| `scripts/test/` | Tests for the host script, run in CI with fake `docker` and `curl`. |
-
-Not in this repo: TLS private keys (on the host only), and the release output of
-each static site, which that site's own pipeline deploys.
+The same gate runs in CI and before every deploy on the host. `scripts/test/` tests the host script with fake `docker` and `curl`.
 
 ## Deployment
 
@@ -124,7 +118,7 @@ echo "$(date -u +%FT%TZ) MANUAL current -> <good-sha>" >> deploy.log
 Then fix `main` through a PR and redeploy it. Never edit a file under
 `config/releases/` in place: the next deploy refuses it as drift.
 
-## Host layout
+### Host layout
 
 ```
 /opt/proxy/
@@ -143,7 +137,7 @@ the directory, so the symlink is resolved inside the container and a swap is
 picked up on reload. Mounting `current` itself would pin the release that was
 current at container start.
 
-### Host-only settings (`proxy.env`)
+#### Host-only settings (`proxy.env`)
 
 `OPS_USER_{1,2,3}_{EMAIL,USERNAME,FULL_NAME}` are the named operator accounts.
 Both panels use the same keys: the metrics vhost passes the Access email through
@@ -174,7 +168,7 @@ re-renders the file and runs `deploy-proxy apply-env`, which:
 It takes the deploy lock, so it never runs alongside a deploy. The deploy key
 cannot trigger it: the forced command gets no arguments.
 
-## Secrets and settings
+### Secrets and settings
 
 | Name | Where | What |
 | --- | --- | --- |
@@ -196,4 +190,4 @@ key into root on the host). Install it from `main` after the PR merges. Check wi
 
 ## License
 
-MIT
+[MIT](LICENSE)
