@@ -110,7 +110,7 @@ webgooh.tech, www.webgooh.tech {
 	}
 
 	handle {
-		reverse_proxy 127.0.0.1:3001 {
+		reverse_proxy 127.0.0.1:3100 {
 			header_up X-Real-IP {client_ip}
 			header_up X-Forwarded-For {client_ip}
 		}
