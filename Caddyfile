@@ -312,8 +312,7 @@ brief.ilkerbalcilar.com {
 	encode gzip zstd
 	import secure_headers
 	import static_security_headers
-	root * /srv/brief
-	import next_export_files
+	reverse_proxy 127.0.0.1:3100
 }
 
 standup.ilkerbalcilar.com {
