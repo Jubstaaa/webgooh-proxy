@@ -11,9 +11,7 @@ The deploy script, the host layout it manages and the settings that live only on
   deploy.log              one line per deploy, rollback and refusal
   config/                 mounted read-only as /etc/caddy
     current -> releases/<sha>   the live release (symlink swapped by deploys)
-    releases/<sha>/       Caddyfile, docker-compose.yml, smoke/, sites/, MANIFEST.sha256
-    certs/                origin certificate pairs (host-only)
-  sites/                  mounted read-only as /srv (static roots)
+    releases/<sha>/       Caddyfile, docker-compose.yml, smoke/, MANIFEST.sha256
 ```
 
 The container runs `caddy run --config /etc/caddy/current/Caddyfile`. The mount is
@@ -23,16 +21,11 @@ current at container start.
 
 ## Host-only settings (`proxy.env`)
 
-`OPS_USER_{1,2,3}_{EMAIL,USERNAME,FULL_NAME}` are the named operator accounts.
-Both panels use the same keys: the metrics vhost passes the Access email through
-to Beszel only when it equals one of the `OPS_USER_n_EMAIL` values (exact match;
-anyone else is shown the shared viewer), and the Cronicle identity page answers
-with that user's username and full name. They are kept out of git on purpose. The
-file is `/opt/proxy/proxy.env`, mode `0600`, owned by root, and is passed to the
-container with `env_file`. Caddy substitutes the values when it loads the config.
-CI uses dummy values (`ops{1,2,3}@example.invalid`), so validation never sees the
-real list, and the edge policy refuses any regex, empty or wildcard match on the
-Access email header.
+The file is `/opt/proxy/proxy.env`, mode `0600`, owned by root, and is passed to the
+container with `env_file`; Caddy substitutes its values when it loads the config.
+The current `Caddyfile` reads none of them. The `OPS_USER_{1,2,3}_*` keys it still
+holds served the metrics and Cronicle identity pages, which no longer pass through
+Caddy, and can be deleted from Infisical.
 
 The file is rendered by `infisical-agent` from Infisical (`droplet-deploy`, `prod`,
 `/proxy`). To change a value, change it in Infisical. Within a minute the agent

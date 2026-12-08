@@ -1,41 +1,29 @@
 # webgooh-proxy
 
-The edge config for a small shared server: one Caddy container in front of
-several sites and apps, managed as code. Changes go through a pull request, a
-validation gate, and an automatic deploy with rollback. Nobody edits the live
-config on the server.
-
-It is a real setup, not a demo: it routes 20 public hostnames on one host, most of
-them behind Cloudflare, and it is what keeps them up.
+The Caddy config for the one site on the shared server that is not behind
+Cloudflare: `www.acwistanbul.com`, with `acwistanbul.com` redirected to it. Its DNS
+is hosted elsewhere, so it is served on ports 80 and 443 with Let's Encrypt. Every
+other hostname on the server reaches kamal-proxy through the Cloudflare Tunnel
+(stack `cloudflared` in webgooh-stacks) and does not pass through this Caddy.
+Changes go through a pull request, a validation gate, and an automatic deploy with
+rollback. Nobody edits the live config on the server.
 
 ## Features
 
-- **Origin lock.** Sites behind Cloudflare only answer requests that come from
-  Cloudflare's published ranges. Anything else is aborted, so Access and the WAF
-  cannot be bypassed by hitting the server directly. Every origin-certificate site
-  imports the same `cfonly` snippet; the policy check fails if one does not.
-- **Admin hostnames off the public listener.** `cron`, `metrics` and `errors.webgooh.tech`
-  trust the identity headers Cloudflare Access sets, so they listen on
-  `127.0.0.1:8080` only and are reached through the Cloudflare Tunnel `webgooh-admin`
-  (stack `cloudflared` in webgooh-stacks). No request to the server's address, from
-  any Cloudflare account or none, can reach them or forge those headers. The Cronicle
-  identity page `webgooh.tech/_cronicle-identity` is served the same way, by a tunnel
-  path rule, because `webgooh.tech` itself goes through the tunnel to kamal-proxy. The policy
-  check exempts loopback-only servers from `cfonly`, and the deploy smoke asks them on
-  that origin (third column of `smoke/baseline.txt`).
-- **Per-site headers.** Shared snippets set HSTS, `nosniff`, framing and referrer
-  policy on static sites and strip server fingerprints. Cache headers, fallbacks and
-  site-specific headers live in each site's own nginx image.
-- **Loopback only.** Apps listen on `127.0.0.1`. The policy check fails on any
-  `reverse_proxy` upstream that is not loopback.
+- **Client IP for the app.** Caddy overwrites `X-Forwarded-For`, `X-Real-IP` and
+  `Cf-Connecting-IP` with the connecting address, so the app reads the same header
+  (`Cf-Connecting-IP`) it reads behind the tunnel, and a client cannot spoof it.
+- **Loopback only.** The site proxies to kamal-proxy on `127.0.0.1:3100`. The policy
+  check fails on any `reverse_proxy` upstream that is not loopback, and on any
+  Cloudflare-proxied site added without the `cfonly` origin lock.
 - **Validated GitOps deploy.** A pull request must pass `caddy fmt`,
   `caddy validate` in the exact image the host runs, the edge policy on the
   adapted JSON, a secret scan of the full history, and the host-script tests.
   Merges to `main` deploy through a forced command on the host.
 - **Automatic rollback.** The host validates the new release inside the running
   container, switches atomically, reloads, then checks every hostname against
-  `smoke/baseline.txt`. Any difference restores the previous release, compose and
-  helpers, and fails the run. Drift (a release edited on the host) blocks a deploy
+  `smoke/baseline.txt`. Any difference restores the previous release and compose
+  file, and fails the run. Drift (a release edited on the host) blocks a deploy
   before anything changes.
 - **Least privilege.** The deploy key can run one script, `restrict`-ed in
   `authorized_keys`. The workflow runs only on pushes to `main` and manual dispatch
@@ -46,37 +34,32 @@ them behind Cloudflare, and it is what keeps them up.
 
 ```mermaid
 flowchart LR
-    V[Visitor] --> CF[Cloudflare<br/>cache, WAF, Access]
-    CF -->|origin cert, cfonly| C
-    CF -->|Cloudflare Tunnel, admin hostnames| T[cloudflared] -->|127.0.0.1:8080| C
-    V2[Let's Encrypt site] -->|public TLS| C
+    V[Visitor] -->|public TLS, Let's Encrypt| C
     subgraph Droplet
-        C[proxy-caddy<br/>this repo] -->|loopback| A1[app containers]
-        C -->|/srv| S[helper pages]
+        C[proxy-caddy<br/>this repo] -->|127.0.0.1:3100| K[kamal-proxy] --> A[acw container]
     end
     G[git push / PR] --> CI[CI gate<br/>caddy validate, policy, gitleaks]
     CI --> D[deploy on main<br/>forced command]
     D -->|validated release + smoke| C
 ```
 
-One `proxy-caddy` container on the host network serves every hostname from `Caddyfile`: Cloudflare-proxied sites behind the origin lock, admin hostnames only on loopback through the Cloudflare Tunnel, apps and static sites (nginx images deployed with Kamal) over loopback, and the Access helper pages in `sites/` from `/srv`. A pull request passes `scripts/check.sh` (format, `caddy validate` in the host's image, the edge policy on the adapted JSON), and a merge deploys through the host's `deploy-proxy` forced command, which smoke-tests every hostname against `smoke/baseline.txt` and rolls back on any difference. TLS keys and the sites' files never live here.
+One `proxy-caddy` container on the host network serves the hostnames in `Caddyfile`. A pull request passes `scripts/check.sh` (format, `caddy validate` in the host's image, the edge policy on the adapted JSON), and a merge deploys through the host's `deploy-proxy` forced command, which smoke-tests every hostname against `smoke/baseline.txt` and rolls back on any difference. TLS keys never live here.
 
 ## Usage
 
 ### Add a site
 
-1. Put the TLS material for the domain under `config/certs` on the host, or use
-   `tls internal` / Let's Encrypt if the domain is not behind Cloudflare.
-2. Add the site block to `Caddyfile`. If it is behind Cloudflare, `import cfonly`.
-   Use `reverse_proxy 127.0.0.1:3100` (kamal-proxy) for apps and static sites, which
-   ship as their own images.
-3. Add the hostname and its expected status to `smoke/baseline.txt`. Get the status
+A hostname on a Cloudflare zone does not belong here: add a tunnel ingress rule
+to kamal-proxy and a proxied CNAME to the tunnel instead. For a site whose DNS is
+not on Cloudflare:
+
+1. Add the site block to `Caddyfile`, with `reverse_proxy 127.0.0.1:3100`.
+2. Add the hostname and its expected status to `smoke/baseline.txt`. Get the status
    on the host: `curl -sk -o /dev/null -w '%{http_code}' --resolve host:443:127.0.0.1 https://host/`.
-4. `scripts/check.sh` locally. Open a PR. The job summary lists added and removed
+3. `scripts/check.sh` locally. Open a PR. The job summary lists added and removed
    hostnames. Merge, and the deploy runs.
 
-The policy check fails if a hostname appears without a baseline entry, or if a
-Cloudflare-proxied site lacks the origin lock.
+The policy check fails if a hostname appears without a baseline entry.
 
 ## Development
 
@@ -131,7 +114,7 @@ The host layout and the host-only settings in `proxy.env`: [scripts/README.md](s
 | `PROXY_DEPLOY_HOST` | repo secret | Address of the host, used only by `deploy.yml`. |
 | `PROXY_DEPLOY_KNOWN_HOSTS` | repo secret | Pinned host key for that address. |
 | `PROXY_DEPLOY_SSH_KEY` | repo secret | Private key for the forced command. Only the public half exists on the host. |
-| `OPS_USER_{1,2,3}_{EMAIL,USERNAME,FULL_NAME}` | Infisical `droplet-deploy` / `prod` / `/proxy`, rendered to `/opt/proxy/proxy.env` | Named operator accounts for the metrics panel and the Cronicle identity page. |
+| `proxy.env` | Infisical `droplet-deploy` / `prod` / `/proxy`, rendered to `/opt/proxy/proxy.env` | Host-only Caddy environment. The current `Caddyfile` reads none of it; the `OPS_USER_*` keys served the metrics and Cronicle pages that moved to the tunnel. |
 
 The host's `authorized_keys` entry for the deploy key is
 `restrict,command="/usr/local/bin/deploy-proxy"`. `restrict` disables pty,

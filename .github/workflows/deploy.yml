@@ -48,7 +48,7 @@ jobs:
             - name: Package the release files
               run: |
                   git archive --format=tar --output="$RUNNER_TEMP/release.tar" "$DEPLOY_SHA" \
-                      Caddyfile docker-compose.yml smoke/baseline.txt sites/beszel-shell sites/cronicle-identity
+                      Caddyfile docker-compose.yml smoke/baseline.txt
 
             - name: Pin the droplet host key
               uses: Jubstaaa/deploy-actions/ssh@498519e4e04b3d85ad7d5e404ba03cf7becd2a18 # v5.1.0
