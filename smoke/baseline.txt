@@ -12,7 +12,6 @@ pixelguessgame.com 200
 www.pixelguessgame.com 301
 yasinrofcanin.com 200
 www.yasinrofcanin.com 301
-beta.yasinrofcanin.com 200
 metrics.webgooh.tech 200 http://127.0.0.1:8080
 brief.ilkerbalcilar.com 200
 standup.ilkerbalcilar.com 200
