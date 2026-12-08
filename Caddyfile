@@ -47,6 +47,25 @@
 	}
 }
 
+(cronicle_identity) {
+	@cronid_logout {
+		path /_cronicle-identity*
+		query logout=1
+	}
+	@cronid path /_cronicle-identity*
+
+	handle @cronid_logout {
+		redir https://cron.webgooh.tech/cdn-cgi/access/logout?returnTo=https%3A%2F%2Fcron.webgooh.tech%2F
+	}
+
+	handle @cronid {
+		root * /srv/cronicle-identity
+		rewrite * /identity.html
+		templates
+		file_server
+	}
+}
+
 www.acwistanbul.com {
 	import access_log
 	import scanner_paths
@@ -75,22 +94,7 @@ webgooh.tech, www.webgooh.tech {
 	encode gzip zstd
 	import secure_headers
 
-	@cronid_logout {
-		path /_cronicle-identity*
-		query logout=1
-	}
-	@cronid path /_cronicle-identity*
-
-	handle @cronid_logout {
-		redir https://cron.webgooh.tech/cdn-cgi/access/logout?returnTo=https%3A%2F%2Fcron.webgooh.tech%2F
-	}
-
-	handle @cronid {
-		root * /srv/cronicle-identity
-		rewrite * /identity.html
-		templates
-		file_server
-	}
+	import cronicle_identity
 
 	handle {
 		reverse_proxy 127.0.0.1:3100 {
@@ -274,6 +278,16 @@ standup.ilkerbalcilar.com {
 	encode gzip zstd
 	import secure_headers
 	reverse_proxy 127.0.0.1:3100
+}
+
+http://webgooh.tech:8080 {
+	bind 127.0.0.1
+	import access_log
+	import cronicle_identity
+
+	handle {
+		respond 404
+	}
 }
 
 http://cron.webgooh.tech:8080 {
