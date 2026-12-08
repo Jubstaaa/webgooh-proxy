@@ -26,7 +26,6 @@ services:
         volumes:
             - ./config:/etc/caddy:ro
             - /var/log/caddy:/var/log/caddy
-            - ./sites:/srv:ro
             - caddy_data:/data
             - caddy_config:/config
 

@@ -11,9 +11,8 @@ LOG=$PROXY/deploy.log
 LOCK=${DEPLOY_PROXY_LOCK:-/run/deploy-proxy.lock}
 KEEP=10
 MAX_TARBALL=$((4 * 1024 * 1024))
-ALLOWED_FILE='^(Caddyfile|docker-compose\.yml|smoke/baseline\.txt|sites/(beszel-shell|cronicle-identity)/[A-Za-z0-9._-]+)$'
-ALLOWED_DIR='^(smoke|sites|sites/(beszel-shell|cronicle-identity))$'
-HELPERS=(beszel-shell cronicle-identity)
+ALLOWED_FILE='^(Caddyfile|docker-compose\.yml|smoke/baseline\.txt)$'
+ALLOWED_DIR='^smoke$'
 SMOKE_DELAY=${DEPLOY_PROXY_SMOKE_DELAY:-2}
 ENV_FILE=$PROXY/proxy.env
 ENV_STATE=${DEPLOY_PROXY_ENV_STATE:-/var/lib/infisical-agent}
@@ -76,13 +75,6 @@ point_current_at() {
     ln -sfn "releases/$1" "$CONFIG/.current.next" && mv -T "$CONFIG/.current.next" "$CONFIG/current"
 }
 
-sync_helpers() {
-    local name
-    for name in "${HELPERS[@]}"; do
-        install -m 0644 -t "$PROXY/sites/$name" "$1/sites/$name/"* || return 1
-    done
-}
-
 install_compose() {
     install -m 0644 "$1/docker-compose.yml" "$PROXY/docker-compose.yml" || return 1
     "$DOCKER" compose --project-directory "$PROXY" -f "$PROXY/docker-compose.yml" up -d --wait caddy >&2
@@ -117,7 +109,6 @@ smoke() {
 }
 
 apply_release() {
-    sync_helpers "$1" || return 1
     if (( compose_changed )); then
         install_compose "$1" || return 1
     else
@@ -130,7 +121,6 @@ rollback() {
     set +e
     log "ROLLBACK $sha: $1"
     point_current_at "$prev" || log "could not point current back at $prev"
-    sync_helpers "$prevdir" || log "could not restore static helpers from $prev"
     if (( compose_changed )); then
         install_compose "$prevdir" || log "could not restore compose from $prev"
     else
@@ -213,9 +203,6 @@ main() {
 
     manifest_ok "$prevdir" || die "drift: releases/$prev no longer matches its manifest (edited in place?)"
     cmp -s "$PROXY/docker-compose.yml" "$prevdir/docker-compose.yml" || die "drift: host docker-compose.yml differs from release $prev"
-    for f in "${HELPERS[@]}"; do
-        diff -rq "$PROXY/sites/$f" "$prevdir/sites/$f" >/dev/null || die "drift: host sites/$f differs from release $prev"
-    done
     current_is_live || die "drift: running Caddy config differs from release $prev"
 
     "$DOCKER" exec "$CONTAINER" caddy validate --config "/etc/caddy/releases/$sha/Caddyfile" --adapter caddyfile >&2 \
