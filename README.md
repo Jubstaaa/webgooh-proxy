@@ -18,7 +18,9 @@ them behind Cloudflare, and it is what keeps them up.
   trust the identity headers Cloudflare Access sets, so they listen on
   `127.0.0.1:8080` only and are reached through the Cloudflare Tunnel `webgooh-admin`
   (stack `cloudflared` in webgooh-stacks). No request to the server's address, from
-  any Cloudflare account or none, can reach them or forge those headers. The policy
+  any Cloudflare account or none, can reach them or forge those headers. The Cronicle
+  identity page `webgooh.tech/_cronicle-identity` is served the same way, by a tunnel
+  path rule, because `webgooh.tech` itself goes through the tunnel to kamal-proxy. The policy
   check exempts loopback-only servers from `cfonly`, and the deploy smoke asks them on
   that origin (third column of `smoke/baseline.txt`).
 - **Per-site headers.** Shared snippets set HSTS, `nosniff`, framing and referrer
