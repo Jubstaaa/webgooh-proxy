@@ -22,8 +22,8 @@ them behind Cloudflare, and it is what keeps them up.
   check exempts loopback-only servers from `cfonly`, and the deploy smoke asks them on
   that origin (third column of `smoke/baseline.txt`).
 - **Per-site headers.** Shared snippets set HSTS, `nosniff`, framing and referrer
-  policy on static sites, strip server fingerprints, and cache hashed assets for a
-  year while forcing HTML to revalidate.
+  policy on static sites and strip server fingerprints. Cache headers, fallbacks and
+  site-specific headers live in each site's own nginx image.
 - **Loopback only.** Apps listen on `127.0.0.1`. The policy check fails on any
   `reverse_proxy` upstream that is not loopback.
 - **Validated GitOps deploy.** A pull request must pass `caddy fmt`,
@@ -50,14 +50,14 @@ flowchart LR
     V2[Let's Encrypt site] -->|public TLS| C
     subgraph Droplet
         C[proxy-caddy<br/>this repo] -->|loopback| A1[app containers]
-        C -->|/srv| S[static sites]
+        C -->|/srv| S[helper pages]
     end
     G[git push / PR] --> CI[CI gate<br/>caddy validate, policy, gitleaks]
     CI --> D[deploy on main<br/>forced command]
     D -->|validated release + smoke| C
 ```
 
-One `proxy-caddy` container on the host network serves every hostname from `Caddyfile`: Cloudflare-proxied sites behind the origin lock, admin hostnames only on loopback through the Cloudflare Tunnel, apps over loopback and static sites from `/srv`. A pull request passes `scripts/check.sh` (format, `caddy validate` in the host's image, the edge policy on the adapted JSON), and a merge deploys through the host's `deploy-proxy` forced command, which smoke-tests every hostname against `smoke/baseline.txt` and rolls back on any difference. TLS keys and each static site's files never live here.
+One `proxy-caddy` container on the host network serves every hostname from `Caddyfile`: Cloudflare-proxied sites behind the origin lock, admin hostnames only on loopback through the Cloudflare Tunnel, apps and static sites (nginx images deployed with Kamal) over loopback, and the Access helper pages in `sites/` from `/srv`. A pull request passes `scripts/check.sh` (format, `caddy validate` in the host's image, the edge policy on the adapted JSON), and a merge deploys through the host's `deploy-proxy` forced command, which smoke-tests every hostname against `smoke/baseline.txt` and rolls back on any difference. TLS keys and the sites' files never live here.
 
 ## Usage
 
@@ -66,8 +66,8 @@ One `proxy-caddy` container on the host network serves every hostname from `Cadd
 1. Put the TLS material for the domain under `config/certs` on the host, or use
    `tls internal` / Let's Encrypt if the domain is not behind Cloudflare.
 2. Add the site block to `Caddyfile`. If it is behind Cloudflare, `import cfonly`.
-   Use `reverse_proxy 127.0.0.1:<port>` for apps, or `root * /srv/<name>` for static
-   sites (ship the files into `/opt/proxy/sites/<name>` through that site's own pipeline).
+   Use `reverse_proxy 127.0.0.1:3100` (kamal-proxy) for apps and static sites, which
+   ship as their own images.
 3. Add the hostname and its expected status to `smoke/baseline.txt`. Get the status
    on the host: `curl -sk -o /dev/null -w '%{http_code}' --resolve host:443:127.0.0.1 https://host/`.
 4. `scripts/check.sh` locally. Open a PR. The job summary lists added and removed
