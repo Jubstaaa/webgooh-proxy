@@ -1,6 +1,5 @@
 .env
 .env.local
-proxy.env
 .DS_Store
 .mcp.json
 .claude/

@@ -105,7 +105,7 @@ Then fix `main` through a PR and redeploy it. Never edit a file under
 
 ### Host
 
-The host layout and the host-only settings in `proxy.env`: [scripts/README.md](scripts/README.md).
+The host layout: [scripts/README.md](scripts/README.md).
 
 ### Secrets and settings
 
@@ -114,7 +114,6 @@ The host layout and the host-only settings in `proxy.env`: [scripts/README.md](s
 | `PROXY_DEPLOY_HOST` | repo secret | Address of the host, used only by `deploy.yml`. |
 | `PROXY_DEPLOY_KNOWN_HOSTS` | repo secret | Pinned host key for that address. |
 | `PROXY_DEPLOY_SSH_KEY` | repo secret | Private key for the forced command. Only the public half exists on the host. |
-| `proxy.env` | Infisical `droplet-deploy` / `prod` / `/proxy`, rendered to `/opt/proxy/proxy.env` | Host-only Caddy environment. The current `Caddyfile` reads none of it; the `OPS_USER_*` keys served the metrics and Cronicle pages that moved to the tunnel. |
 
 The host's `authorized_keys` entry for the deploy key is
 `restrict,command="/usr/local/bin/deploy-proxy"`. `restrict` disables pty,
