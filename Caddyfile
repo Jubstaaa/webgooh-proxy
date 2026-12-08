@@ -76,6 +76,7 @@ www.acwistanbul.com {
 	reverse_proxy 127.0.0.1:3100 {
 		header_up X-Forwarded-For {remote_host}
 		header_up X-Real-IP {remote_host}
+		header_up Cf-Connecting-IP {remote_host}
 		header_down -X-Powered-By
 	}
 }
